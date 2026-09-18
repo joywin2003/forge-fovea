@@ -22,17 +22,15 @@ The challenge is therefore to build a production-grade hybrid search system that
 
 ### How does FOVEA optimize it?
 
-FOVEA benchmarks the actual product catalog and optimizes the **Recall@k vs. latency trade-off**. It tests parameters such as:
+FOVEA benchmarks the actual product catalog and optimizes the **Recall@k vs. latency trade-off**.
 
-- `budget_multiplier`
-- `min_visit_percentage`
-- `max_visit_percentage`
-- `small_segment_boost_multiplier`
-- `segment_size_cap_multiplier`
-- `num_candidates`
-- `oversample`
+It automatically tunes the parameters supported by the Elasticsearch index, including:
 
-We modified the **Elasticsearch Java core** to expose additional DiskBBQ controls that are not normally available for tuning. FOVEA's optimizer then uses **measured results, surrogate models, and active learning** to identify and verify the best configuration.
+- num_candidates
+- budget_multiplier (DiskBBQ)
+- oversample (quantized vectors)
+
+We modified the Elasticsearch Java core to expose additional DiskBBQ controls that are not normally available for tuning.
 
 ### How does a user go from question to answer?
 
@@ -52,6 +50,13 @@ Ranked Products
 ```
 
 FOVEA returns the **optimized parameters together with their measured benchmark results**, allowing the user to understand exactly what was gained and what configuration produced it. This is explained better in the video given below
+
+FOVEA uses:
+
+1. Measured benchmark and judgement results from the real esci-data from amazong 1.2M vectors 
+2. Constrained Bayesian optimization using surrogate models of the observed recall and log-transformed latency to select promising configurations for evaluation.
+3. Pessimistic uncertainty bounds to avoid selecting configurations based only on optimistic predictions
+4. Verification rounds to validate predicted improvements with real measurements with actual searches shown in the video below
 
 ### Benchmarking & Results
 
@@ -74,17 +79,17 @@ We benchmarked **FOVEA against the existing non-optimized Elasticsearch setup** 
 ## Demo
 
 - Recordings: https://www.youtube.com/watch?v=uHn8TPGddrY
-- How to run locally: check /RUNNING.md 
+- How to run locally: check /SETUP.md 
 - Sample queries or prompts: "What is the best runner shoes for summer season"
 - PPT: https://canva.link/gn9w4hp4ub5jkwo
 
 ## What we used
 
-- **Elastic:** Elasticsearch forked from GitHub and customized at the Java core level to expose and tune additional DiskBBQ retrieval parameters, some example(`budget_multiplier`, `min_visit_percentage`, `max_visit_percentage`)
+- **Elastic:** Elasticsearch forked from GitHub and customized at the Java core level to expose and tune additional DiskBBQ retrieval parameters(`num_candidates`, `budget_multiplier`, `oversample`)
 
   FOVEA then benchmarks these parameters on the actual product catalog to optimize Recall@10 and latency. :contentReference[oaicite:0]{index=0}
 
-- **AWS:** Amazon EC2 to host Elasticsearch and the backend. Amazon Bedrock for generating realistic shopper queries and AI-based summarization. :contentReference[oaicite:1]{index=1} Deployed: FRONTEND: http://35.88.127.142:3000/search, EC2: http://35.92.226.230:9200
+- **AWS:** Amazon EC2 to host Elasticsearch and the backend. Amazon Bedrock for generating realistic shopper queries and AI-based summarization. :contentReference[oaicite:1]{index=1}
 
 - **Sarvam:** Used for AI-based language processing and conversational capabilities.
 
