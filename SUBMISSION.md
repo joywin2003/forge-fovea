@@ -84,7 +84,7 @@ We benchmarked **FOVEA against the existing non-optimized Elasticsearch setup** 
 
   FOVEA then benchmarks these parameters on the actual product catalog to optimize Recall@10 and latency. :contentReference[oaicite:0]{index=0}
 
-- **AWS:** Amazon EC2 to host Elasticsearch and the backend. Amazon Bedrock for generating realistic shopper queries and AI-based summarization. :contentReference[oaicite:1]{index=1}
+- **AWS:** Amazon EC2 to host Elasticsearch and the backend. Amazon Bedrock for generating realistic shopper queries and AI-based summarization. :contentReference[oaicite:1]{index=1} Deployed: http://35.88.127.142:3000/search
 
 - **Sarvam:** Used for AI-based language processing and conversational capabilities.
 
