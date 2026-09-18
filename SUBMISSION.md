@@ -10,9 +10,11 @@ Fill this in as you build. It is the first thing judges read.
 
 ## Problem
 
-Elasticsearch provides powerful retrieval capabilities such as BM25, ANN, DiskBBQ, and RRF, but these are designed as general-purpose retrieval mechanisms. In e-commerce, every product catalog is different, with its own product types, attributes, vector distributions, and query patterns.
+Elasticsearch provides powerful retrieval capabilities such as BM25, ANN, DiskBBQ, and RRF, but these are designed as general-purpose retrieval mechanisms. In e-commerce, every product catalog has its own product types, attributes, vector distributions, and query patterns.
 
-The retrieval parameters that work well for one catalog may not work well for another, creating a trade-off between recall and latency. Finding the right configuration for each catalog currently requires manual experimentation and benchmarking, while some DiskBBQ retrieval controls are not exposed for tuning in standard Elasticsearch.
+At 1M product vectors, the choice of retrieval parameters becomes increasingly important. Parameters that work well for one catalog may not work well for another, creating a trade-off between Recall@10 and p95 latency. Finding the right configuration currently requires repeated benchmarking on the actual catalog, while some DiskBBQ retrieval controls are not exposed for tuning in standard Elasticsearch.
+
+The challenge is therefore to build a production-grade hybrid search system that can automatically determine where to search and how much search effort to use for a specific e-commerce catalog, while maintaining high Recall@10 and low p95 latency.
 
 ## Solution
 
@@ -46,10 +48,22 @@ BM25 + DiskBBQ
 RRF
     ↓
 Ranked Products
-```
-**Result**
 
-FOVEA stores the verified configuration for the catalog, so subsequent searches use catalog-specific retrieval parameters instead of generic defaults, targeting better Recall@k with low latency.
+```
+
+FOVEA returns the **optimized parameters together with their measured benchmark results**, allowing the user to understand exactly what was gained and what configuration produced it. This is explained better in the video given below
+
+### Benchmarking & Results
+
+We benchmarked **FOVEA against the existing non-optimized Elasticsearch setup** using the same product catalog and query workload.
+
+- **Baseline:** Traditional Elasticsearch retrieval using **BM25 + DiskBBQ + RRF** with the existing/default retrieval parameters.
+- **FOVEA:** The same Elasticsearch search stack with **catalog-specific optimized retrieval parameters**.
+- Both setups were evaluated using the same queries and ground-truth methodology.
+- We compared **Recall@k and search latency** to measure the impact of optimization.
+- This demonstrates the improvement achieved by **optimizing the existing Elasticsearch retrieval stack rather than replacing it**.
+
+**Baseline Search → FOVEA Optimization → Optimized Search → Compare Recall@k + Latency**
 
 
 ## Architecture
@@ -65,11 +79,24 @@ FOVEA stores the verified configuration for the catalog, so subsequent searches 
 
 ## What we used
 
-- Elastic:
-- AWS:
-- Sarvam:
-- Other:
+- **Elastic:** Elasticsearch forked from GitHub and customized at the Java core level to expose and tune additional DiskBBQ retrieval parameters, some example(`budget_multiplier`, `min_visit_percentage`, `max_visit_percentage`)
+
+  FOVEA then benchmarks these parameters on the actual product catalog to optimize Recall@10 and latency. :contentReference[oaicite:0]{index=0}
+
+- **AWS:** Amazon EC2 to host Elasticsearch and the backend. Amazon Bedrock for generating realistic shopper queries and AI-based summarization. :contentReference[oaicite:1]{index=1}
+
+- **Sarvam:** Used for AI-based language processing and conversational capabilities.
+
+- **Other:**
+  - **Next.js:** Frontend
+  - **FastAPI:** Backend and optimization service
+  - **Jina v5 Small Text:** Product and query embeddings
+  - **Python:** Optimization, benchmarking, and ML
+  - **Docker:** Deployment and local development
 
 ## What we would do next
 
-What would you add with more time?
+- **Business-aware Ranking:** Prioritize products based on popularity, sales, demand, inventory, sponsorships, or retailer-defined business goals.
+- **Dynamic Prioritization:** Adapt product ranking based on seasonal trends, changing demand, and real-time product performance.
+- **Personalized Search:** Use a customer's buying style, preferences, and search/purchase history to personalize which products are prioritized for them.
+- **Direct Product Linking:** Use the product ID or catalog identifier to resolve the corresponding product page on the retailer's actual website, allowing users to go directly from the search result to the product page and complete their purchase instead of only viewing a listing.
