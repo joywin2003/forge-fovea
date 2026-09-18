@@ -41,6 +41,14 @@ const config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // Chart chrome only. The series hues are raw hex custom properties
+        // rather than Tailwind colours, because recharts takes them as prop
+        // values (`stroke`, `fill`) and never as classes.
+        chart: {
+          grid: "hsl(var(--chart-grid))",
+          axis: "hsl(var(--chart-axis))",
+          surface: "hsl(var(--chart-surface))",
+        },
       },
       fontFamily: {
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],

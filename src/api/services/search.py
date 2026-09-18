@@ -41,7 +41,7 @@ def _results(hits: list[dict]) -> list[SearchResult]:
     results = []
     for hit in hits:
         source = hit.get("_source", {})
-        title, description = elastic.split_text(str(source.get(elastic.TEXT_FIELD, "")))
+        title, description = elastic.title_description(source)
         results.append(
             SearchResult(
                 product_id=str(source.get("product_id") or hit.get("_id") or ""),

@@ -310,7 +310,7 @@ def _run_one_mode(mode: str, index: str, probes: list[tuple[str, str | None]],
 def _probe_hit(hit: dict, rank: int, expected: str | None) -> ProbeHit:
     source = hit.get("_source", {})
     product_id = str(source.get("product_id") or hit.get("_id") or "")
-    title, _ = elastic.split_text(str(source.get(elastic.TEXT_FIELD, "")))
+    title, _ = elastic.title_description(source)
     return ProbeHit(
         rank=rank,
         product_id=product_id,
@@ -445,7 +445,7 @@ def _titles_for(index: str, product_ids: list[str]) -> dict[str, str]:
         response = elastic.request(
             "POST",
             f"/{index}/_mget",
-            {"docs": [{"_id": product_id, "_source": [elastic.TEXT_FIELD]} for product_id in product_ids]},
+            {"docs": [{"_id": product_id, "_source": elastic.SOURCE_FIELDS} for product_id in product_ids]},
         )
     except elastic.SearchError:
         return {}
@@ -453,8 +453,7 @@ def _titles_for(index: str, product_ids: list[str]) -> dict[str, str]:
     for document in response.get("docs", []):
         if not document.get("found"):
             continue
-        text = str(document.get("_source", {}).get(elastic.TEXT_FIELD, ""))
-        titles[str(document["_id"])] = elastic.split_text(text)[0]
+        titles[str(document["_id"])] = elastic.title_description(document.get("_source", {}))[0]
     return titles
 
 

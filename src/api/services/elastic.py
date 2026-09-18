@@ -21,11 +21,40 @@ from typing import Any
 from optimizer import service
 from optimizer.engine import ConfigurationError, index_path
 
-# The vector field and the analysed field, as mapped. Not configurable: a wrong
+# The vector field and the analysed fields, as mapped. Not configurable: a wrong
 # value here fails at query time with a mapping error, which is better than a
 # setting that silently retrieves nothing.
+#
+# TEXT_FIELDS is a list because the ESCI index maps the product text as separate
+# `title` and `description` fields. Matching a single field that the index does
+# not map is NOT a mapping error - Elasticsearch returns zero hits - so the BM25
+# leg of a hybrid query fails silently and the fused result is kNN-only.
 VECTOR_FIELD = "embedding"
-TEXT_FIELD = "text"
+TEXT_FIELDS = ["title", "description"]
+
+# Indexes built by the older ingest job joined the product text into one field.
+# Kept so those indexes still return titles.
+LEGACY_TEXT_FIELD = "text"
+
+# Everything a SearchResult needs, for whichever of the two layouts is indexed.
+SOURCE_FIELDS = ["product_id", *TEXT_FIELDS, LEGACY_TEXT_FIELD]
+
+
+def title_description(source: dict) -> tuple[str, str]:
+    """A hit's `_source` into (title, description), for either index layout."""
+    title = str(source.get("title") or "")
+    description = str(source.get("description") or "")
+    if title or description:
+        return title, description
+    # An index from the older ingest job, which joined the product text into one
+    # field instead of mapping title and description separately.
+    return split_text(str(source.get(LEGACY_TEXT_FIELD, "")))
+
+
+def text_query(text: str) -> dict:
+    """BM25 over the product text. `title` is boosted because an ESCI query is
+    usually the shopper's paraphrase of a title, not of the bullet points."""
+    return {"multi_match": {"query": text, "fields": ["title^2", "description"]}}
 
 
 class SearchError(Exception):
@@ -102,7 +131,7 @@ def hybrid_body(vector: list[float], text: str, k: int, num_candidates: int,
         "retriever": {
             "rrf": {
                 "retrievers": [
-                    {"standard": {"query": {"match": {TEXT_FIELD: text}}}},
+                    {"standard": {"query": text_query(text)}},
                     {
                         "knn": {
                             "field": VECTOR_FIELD,
@@ -116,7 +145,7 @@ def hybrid_body(vector: list[float], text: str, k: int, num_candidates: int,
                 "rank_window_size": max(k * 5, 50),
             }
         },
-        "_source": ["product_id", TEXT_FIELD],
+        "_source": SOURCE_FIELDS,
         "size": k,
     }
 
@@ -129,15 +158,15 @@ def knn_body(vector: list[float], k: int, num_candidates: int) -> dict:
             "k": k,
             "num_candidates": num_candidates,
         },
-        "_source": ["product_id", TEXT_FIELD],
+        "_source": SOURCE_FIELDS,
         "size": k,
     }
 
 
 def bm25_body(text: str, k: int) -> dict:
     return {
-        "query": {"match": {TEXT_FIELD: text}},
-        "_source": ["product_id", TEXT_FIELD],
+        "query": text_query(text),
+        "_source": SOURCE_FIELDS,
         "size": k,
     }
 

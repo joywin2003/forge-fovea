@@ -29,6 +29,33 @@
     --ring: 0 0% 98%;
 
     --radius: 0.625rem;
+
+    /* --- charts -------------------------------------------------------
+       The only colour in the app, and it is scoped to chart marks.
+       Three retrieval modes have to be told apart while sharing one axis
+       (a line per mode, a point per mode), and greyscale cannot do that
+       without stealing lightness — which on a value scale is already
+       spoken for. Text, axes and gridlines stay achromatic.
+
+       Dark-mode steps from the data-viz reference palette, validated
+       all-pairs against this card surface (#1a1a1a): worst pair ΔE 9.4
+       under deuteranopia, 20.9 unsimulated, all three above 3:1. */
+    --chart-hybrid: #3987e5;
+    --chart-knn: #d95926;
+    --chart-bm25: #199e70;
+
+    /* Rank buckets are an ordered scale, not identities, so they take one
+       hue in monotone steps — the reader sees the order in the colour.
+       Blue, light → dark; the dark end still clears 2:1 on the surface. */
+    --rank-top: #86b6ef;
+    --rank-near: #3987e5;
+    --rank-deep: #256abf;
+    --rank-missed: #184f95;
+
+    /* Chart chrome: one step off the surface, hairline, never dashed. */
+    --chart-grid: 0 0% 17%;
+    --chart-axis: 0 0% 22%;
+    --chart-surface: 0 0% 10%;
   }
 }
 

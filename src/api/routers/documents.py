@@ -22,13 +22,13 @@ def list_documents(_role: RequireAdmin) -> DocumentsResponse:
     try:
         hits, _took, _raw = elastic.run_search(
             store.settings.index,
-            {"query": {"match_all": {}}, "_source": ["product_id", elastic.TEXT_FIELD],
+            {"query": {"match_all": {}}, "_source": elastic.SOURCE_FIELDS,
              "size": SAMPLE_SIZE},
         )
         sample = []
         for hit in hits:
             source = hit.get("_source", {})
-            title, description = elastic.split_text(str(source.get(elastic.TEXT_FIELD, "")))
+            title, description = elastic.title_description(source)
             sample.append(Product(
                 product_id=str(source.get("product_id") or hit.get("_id") or ""),
                 title=title,

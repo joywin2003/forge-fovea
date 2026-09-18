@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import EmptyState from "@/components/EmptyState";
+import OptimizerPanel from "@/components/OptimizerPanel";
 import PageHeader from "@/components/PageHeader";
 import ParametersPanel from "@/components/ParametersPanel";
 import RetrievalSettings from "@/components/RetrievalSettings";
@@ -89,6 +90,10 @@ export default function AdminPage() {
 
       <Section index="03" title="retrieval settings">
         <RetrievalSettings settings={settings} onChange={setSettings} />
+      </Section>
+
+      <Section index="04" title="knn parameter optimizer">
+        <OptimizerPanel index={settings?.index ?? ""} />
       </Section>
     </Container>
   );

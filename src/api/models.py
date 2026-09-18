@@ -81,6 +81,32 @@ class Product(BaseModel):
     description: str
 
 
+class AssistRequest(BaseModel):
+    query: str
+    mode: RetrievalMode = "hybrid"
+
+
+class AssistProduct(BaseModel):
+    product_id: str
+    title: str
+    # Computed from the ASIN, not retrieved. ESCI is a 2022 snapshot, so a
+    # resolvable URL is not evidence the listing is still live.
+    url: str
+    # One selling line, grounded in the indexed text. Empty when the model
+    # omitted this product from its reply.
+    pitch: str = ""
+
+
+class AssistResponse(BaseModel):
+    query: str
+    explanation: str
+    products: list[AssistProduct]
+    # None unless the model picked a product that was actually returned.
+    best_product_id: str | None = None
+    best_reason: str = ""
+    took_ms: int
+
+
 class DocumentsResponse(BaseModel):
     """What is currently indexed."""
 

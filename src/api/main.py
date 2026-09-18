@@ -61,9 +61,19 @@ app = FastAPI(
     description="Search for e-commerce sellers, demoed on Amazon's ESCI dataset.",
 )
 
+# The browser calls this API directly, so every origin the web app is served
+# from has to be listed. Comma-separated in CORS_ALLOW_ORIGINS to add a deployed
+# origin without editing this file; the local dev origins are always allowed.
+CORS_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
+CORS_ORIGINS += [
+    origin.strip()
+    for origin in os.environ.get("CORS_ALLOW_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

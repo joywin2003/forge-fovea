@@ -49,6 +49,87 @@ export type Product = {
   description: string;
 };
 
+export type OptimizerHealth = {
+  status: string;
+  service: string;
+  elasticsearch: string;
+  configured: boolean;
+  // True while a run is in flight. The API rejects a second run with 409.
+  busy: boolean;
+  fitted_models: string[];
+};
+
+export type OptimizerKnob = {
+  name: string;
+  [key: string]: unknown;
+};
+
+export type OptimizerProfile = {
+  index: string;
+  field: string;
+  dims?: number;
+  tunable_knobs: OptimizerKnob[];
+  [key: string]: unknown;
+};
+
+export type OptimizeRequest = {
+  k: number;
+  probe_queries: number;
+  target_recall: number | null;
+  latency_budget_ms: number | null;
+  max_measurements: number;
+  design_points: number;
+  rounds: number;
+  generate_queries: boolean;
+};
+
+export type OptimizerPoint = {
+  config: Record<string, number>;
+  recall_mean: number;
+  took_mean_ms: number;
+  took_p90_ms: number;
+  samples: number;
+};
+
+export type OptimizeResult = {
+  index: string;
+  field: string;
+  k: number;
+  objective: string;
+  objective_met: boolean;
+  recommended: OptimizerPoint | null;
+  recommendation_reason: string;
+  baseline: OptimizerPoint | null;
+  speedup_vs_baseline: number | null;
+  recall_gain_vs_baseline: number | null;
+  measured_pareto: OptimizerPoint[];
+  model: { verdict: string; seeded_from_store: number; refits: number };
+  configs_measured: number;
+  searches_issued: number;
+  stopped_early: boolean;
+  elapsed_seconds: number;
+  caveats: string[];
+};
+
+export type AssistProduct = {
+  product_id: string;
+  title: string;
+  // Computed from the ASIN, so always present. Not a liveness check: ESCI is a
+  // 2022 snapshot and some listings are gone.
+  url: string;
+  // One selling line. Empty when the model omitted this product.
+  pitch: string;
+};
+
+export type AssistResponse = {
+  query: string;
+  explanation: string;
+  products: AssistProduct[];
+  best_product_id: string | null;
+  best_reason: string;
+  took_ms: number;
+};
+
 export type DocumentsResponse = {
   count: number;
   sample: Product[];

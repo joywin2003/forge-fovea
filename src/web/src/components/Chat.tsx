@@ -1,17 +1,24 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { PaperPlaneRightIcon } from "@phosphor-icons/react";
+import { ArrowUpRightIcon, PaperPlaneRightIcon } from "@phosphor-icons/react";
 import { api, ApiError } from "@/lib/api";
 import { examplePrompts } from "@/lib/examples";
 import { useRole } from "@/lib/role";
-import type { SearchResponse } from "@/lib/types";
-import { AssistantTurn, FailedTurn, PendingTurn, UserTurn } from "./ChatTurn";
+import type { AssistResponse, SearchResponse } from "@/lib/types";
+import { AssistantTurn, FailedTurn, PendingTurn, UserTurn, type AssistState } from "./ChatTurn";
 import EmptyState from "./EmptyState";
 
 type Turn =
   | { kind: "user"; id: string; text: string }
-  | { kind: "assistant"; id: string; response: SearchResponse }
+  | {
+      kind: "assistant";
+      id: string;
+      response: SearchResponse;
+      // Filled in after the turn is already on screen.
+      assist: AssistResponse | null;
+      assistState: AssistState;
+    }
   | { kind: "failed"; id: string; message: string };
 
 // Only used to size the loading skeleton before the first response reveals the
@@ -47,14 +54,44 @@ export default function Chat() {
     setDraft("");
     setPending(true);
 
+    const turnId = `${id}-a`;
     try {
       const response = await api.search(role, trimmed);
-      setTurns((previous) => [...previous, { kind: "assistant", id: `${id}-a`, response }]);
+      setTurns((previous) => [
+        ...previous,
+        { kind: "assistant", id: turnId, response, assist: null, assistState: "loading" },
+      ]);
+      // Deliberately not awaited: the results are already rendered, and the
+      // summary is a second, slower call that should not hold them up or block
+      // the composer. Nothing after this point can fail the search.
+      if (response.results.length > 0) void summarise(turnId, trimmed);
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "the API is not reachable";
-      setTurns((previous) => [...previous, { kind: "failed", id: `${id}-a`, message }]);
+      setTurns((previous) => [...previous, { kind: "failed", id: turnId, message }]);
     } finally {
       setPending(false);
+    }
+  }
+
+  /** Fetch the model's copy and fold it into an already-rendered turn.
+   *
+   *  This re-runs retrieval server-side, since /search/assist takes a query
+   *  rather than a result set. That is the price of showing results before the
+   *  summary; the query vector is cached by then, so the second pass is the
+   *  cheaper one. */
+  async function summarise(turnId: string, query: string) {
+    const settle = (assist: AssistResponse | null, assistState: AssistState) =>
+      setTurns((previous) =>
+        previous.map((turn) =>
+          turn.kind === "assistant" && turn.id === turnId ? { ...turn, assist, assistState } : turn
+        )
+      );
+    try {
+      settle(await api.assist(role, query), "ready");
+    } catch {
+      // A missing Bedrock key or a throttled model must not disturb a search
+      // that already succeeded, so this degrades to no summary at all.
+      settle(null, "failed");
     }
   }
 
@@ -64,28 +101,38 @@ export default function Chat() {
         {turns.length === 0 && !pending ? (
           <EmptyState
             title="ask for a product"
-            body="One question in plain language. The backend does hybrid retrieval and returns the top K matches as cards."
+            body="One question in plain language. Hybrid retrieval over 1.2M products, then Claude summarises what came back."
           >
-            <div className="flex flex-wrap justify-center gap-2">
+            <div className="mx-auto flex max-w-[30rem] flex-col gap-2">
               {examplePrompts.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   onClick={() => send(prompt)}
-                  className="card-lift px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+                  className="card-lift group flex items-center justify-between gap-3 px-3.5 py-2.5 text-left text-[0.8125rem] text-muted-foreground hover:text-foreground"
                 >
                   {prompt}
+                  <ArrowUpRightIcon
+                    size={12}
+                    weight="bold"
+                    className="shrink-0 text-faint transition-colors duration-200 group-hover:text-foreground"
+                  />
                 </button>
               ))}
             </div>
           </EmptyState>
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-8">
             {turns.map((turn) =>
               turn.kind === "user" ? (
                 <UserTurn key={turn.id} text={turn.text} />
               ) : turn.kind === "assistant" ? (
-                <AssistantTurn key={turn.id} response={turn.response} />
+                <AssistantTurn
+                  key={turn.id}
+                  response={turn.response}
+                  assist={turn.assist}
+                  assistState={turn.assistState}
+                />
               ) : (
                 <FailedTurn key={turn.id} message={turn.message} />
               )
@@ -98,7 +145,9 @@ export default function Chat() {
 
       {/* Extra bottom room under md so the floating nav pill cannot cover it. */}
       <div className="bg-background/80 pb-24 pt-2 backdrop-blur md:pb-6">
-        <div className="card-surface flex items-end gap-2 p-2">
+        {/* Focus is carried on the wrapper rather than the textarea so the
+            whole composer responds, which is what the eye reads as "active". */}
+        <div className="card-surface flex items-end gap-2 p-2 transition-colors duration-200 focus-within:border-white/25">
           <textarea
             ref={composer}
             value={draft}
@@ -111,20 +160,24 @@ export default function Chat() {
               }
             }}
             rows={1}
-            placeholder="best shoes for running joggers"
+            placeholder="Ask for a product…"
             aria-label="Search query"
-            className="max-h-32 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm placeholder:text-faint focus:outline-none"
+            className="max-h-32 flex-1 resize-none bg-transparent px-2.5 py-2 text-sm leading-relaxed placeholder:text-faint focus:outline-none"
           />
           <button
             type="button"
             onClick={() => void send(draft)}
             disabled={pending || draft.trim().length === 0}
             aria-label="Send"
-            className="rounded-md bg-accent p-2 text-accent-foreground transition-opacity duration-200 disabled:opacity-30"
+            className="rounded-md bg-accent p-2.5 text-accent-foreground transition-opacity duration-200 disabled:opacity-30"
           >
             <PaperPlaneRightIcon size={14} weight="fill" />
           </button>
         </div>
+        <p className="meta mt-2 hidden justify-end gap-3 md:flex">
+          <span>enter to send</span>
+          <span>shift + enter for a newline</span>
+        </p>
       </div>
     </div>
   );

@@ -8,7 +8,10 @@ import EmptyState from "@/components/EmptyState";
 import PageHeader from "@/components/PageHeader";
 import Section, { Container } from "@/components/Section";
 import StatRow from "@/components/StatRow";
+import ChartCard from "@/components/charts/ChartCard";
+import RunTrend, { trendRows } from "@/components/charts/RunTrend";
 import { api, ApiError } from "@/lib/api";
+import { comparableBatches } from "@/lib/batches";
 import { formatBytes, formatInt, formatMs, formatTimestamp, formatUsd } from "@/lib/format";
 import { useRole } from "@/lib/role";
 import type { BenchmarkRun, CostStorageReport, RecentQuery } from "@/lib/types";
@@ -87,7 +90,25 @@ export default function BenchmarksPage() {
   // probes are a product's own catalog text and the generated ones are what a
   // shopper would type, so charting both against a shared recall axis would
   // show a difficulty gap as if it were a quality difference.
-  const charted = fresh.length > 0 ? fresh : comparableBatch(history);
+  const batches = comparableBatches(history);
+  const charted = fresh.length > 0 ? fresh : (batches[0] ?? []);
+  // The trend only plots batches the current one can honestly be compared with,
+  // and only enough of them to stay legible on one axis.
+  const trend =
+    charted.length > 0
+      ? batches
+          .filter(
+            (batch) =>
+              batch[0].probe_source === charted[0].probe_source && batch[0].k === charted[0].k
+          )
+          .slice(0, 12)
+      : [];
+
+  // Section numbers are assigned in render order rather than hard-coded: the
+  // dashboard and the trend both drop out when there is nothing measured yet,
+  // and a gap in the sequence reads as a missing section.
+  let counter = 0;
+  const step = () => String(++counter).padStart(2, "0");
 
   return (
     <Container className="max-w-[64rem] pb-28 md:pb-16">
@@ -111,7 +132,7 @@ export default function BenchmarksPage() {
 
       {error && <p className="pt-4 text-sm text-muted-foreground">{error}</p>}
 
-      <Section index="01" title="run a measurement">
+      <Section index={step()} title="run a measurement">
         <BenchmarkControls running={running} onRun={(config) => void run(config)} />
         {running && (
           <p className="meta mt-3 animate-pulse">
@@ -122,7 +143,7 @@ export default function BenchmarksPage() {
 
       {charted.length > 0 && (
         <Section
-          index="02"
+          index={step()}
           title={
             fresh.length > 0
               ? `this run · ${charted[0].probe_source} probes`
@@ -133,7 +154,31 @@ export default function BenchmarksPage() {
         </Section>
       )}
 
-      <Section index={charted.length > 0 ? "03" : "02"} title="index and traffic">
+      {trend.length > 1 && (
+        <Section index={step()} title={`across runs · ${charted[0].probe_source} probes`}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <ChartCard
+              title="p95 latency over time"
+              unit="oldest run on the left"
+              {...trendRows(trend, "p95")}
+              hint="Whether a single run's gap between modes is real. If a mode's line wanders by more than the distance between the lines, the distance is not a finding yet."
+            >
+              <RunTrend batches={trend} metric="p95" />
+            </ChartCard>
+
+            <ChartCard
+              title={`recall@${charted[0].k} over time`}
+              unit="oldest run on the left"
+              {...trendRows(trend, "recall")}
+              hint="Recall should barely move between runs on the same probes and the same index — it is the same documents and the same queries. A step here means something about the index changed."
+            >
+              <RunTrend batches={trend} metric="recall" />
+            </ChartCard>
+          </div>
+        </Section>
+      )}
+
+      <Section index={step()} title="index and traffic">
         {costs ? (
           <div className="card-surface flex flex-col gap-3 px-4 py-4">
             <Row label="index" value={costs.storage.index} />
@@ -180,7 +225,7 @@ export default function BenchmarksPage() {
         )}
       </Section>
 
-      <Section index={charted.length > 0 ? "04" : "03"} title="past runs">
+      <Section index={step()} title="past runs">
         {past.length > 0 ? (
           <div className="flex flex-col gap-3">
             {past.map((entry) => (
@@ -195,7 +240,7 @@ export default function BenchmarksPage() {
         )}
       </Section>
 
-      <Section index={charted.length > 0 ? "05" : "04"} title="recent live searches">
+      <Section index={step()} title="recent live searches">
         {recent.length > 0 ? (
           <div className="card-surface flex flex-col divide-y divide-line">
             {recent.map((entry, index) => (
@@ -221,30 +266,6 @@ export default function BenchmarksPage() {
       </Section>
     </Container>
   );
-}
-
-/** The most recent set of runs that can honestly share an axis: same probe
- *  source and same k, one run per mode, newest first.
- *
- *  Without the probe-source guard the dashboard would happily chart an `esci`
- *  run (recall ~1.0, because each probe is its target's own catalog text) beside
- *  a `generated` one (recall ~0.67, real shopper phrasing) and the difference in
- *  task difficulty would read as one mode beating another.
- */
-function comparableBatch(runs: BenchmarkRun[]): BenchmarkRun[] {
-  if (runs.length === 0) return [];
-  const newest = runs[0];
-  const batch: BenchmarkRun[] = [];
-  const seen = new Set<string>();
-  for (const run of runs) {
-    if (run.probe_source !== newest.probe_source || run.k !== newest.k) continue;
-    if (seen.has(run.mode)) continue; // keep only the latest run per mode
-    seen.add(run.mode);
-    batch.push(run);
-  }
-  // Fixed order, so a mode does not move between columns run to run.
-  const order = ["hybrid", "knn", "bm25"];
-  return batch.sort((left, right) => order.indexOf(left.mode) - order.indexOf(right.mode));
 }
 
 function Row({ label, value }: { label: string; value: string }) {
