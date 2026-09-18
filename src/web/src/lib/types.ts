@@ -18,12 +18,29 @@ export type SearchResult = {
   score: number;
 };
 
+export type RetrievalMode = "hybrid" | "knn" | "bm25";
+
+/** What answering one query cost. `cost_usd` is priced at the hosted embedding
+ *  rate — inference is local, so nothing was actually spent. */
+export type RetrievalDetail = {
+  mode: RetrievalMode;
+  index: string;
+  num_candidates: number;
+  es_took_ms: number;
+  embed_ms: number;
+  embed_tokens: number;
+  cost_usd: number;
+  cached_vector: boolean;
+  embedding_model: string;
+};
+
 export type SearchResponse = {
   query: string;
   answer: string;
   results: SearchResult[];
   took_ms: number;
   k: number;
+  retrieval: RetrievalDetail | null;
 };
 
 export type Product = {
@@ -76,4 +93,145 @@ export type Settings = {
   embedding_model: string;
   dims: number;
   index: string;
+};
+
+// --- benchmarks ------------------------------------------------------------
+
+export type ProbeSource = "generated" | "esci" | "custom";
+
+export type LatencyPercentiles = {
+  min: number;
+  mean: number;
+  p50: number;
+  p90: number;
+  p95: number;
+  p99: number;
+  max: number;
+  stdev: number;
+};
+
+export type ProbeHit = {
+  rank: number;
+  product_id: string;
+  title: string;
+  score: number;
+  /** The probe's ground-truth product, so a result list reads as pass or fail. */
+  is_expected: boolean;
+};
+
+export type BenchmarkProbe = {
+  query: string;
+  expected_product_id: string | null;
+  hits: ProbeHit[];
+  rank: number | null;
+  found: boolean;
+  latency_ms: number;
+  es_took_ms: number;
+  cost_usd: number;
+  error: string | null;
+};
+
+export type CostReport = {
+  priced_total_usd: number;
+  priced_per_query_usd: number;
+  priced_per_1k_queries_usd: number;
+  embed_tokens: number;
+  usd_per_1k_tokens: number;
+  model: string;
+  basis: string;
+  measured_queries: number;
+};
+
+export type BenchmarkSummary = {
+  queries: number;
+  measured: number;
+  failures: number;
+  latency_ms: LatencyPercentiles;
+  es_took_ms: LatencyPercentiles;
+  throughput_qps: number;
+  /** null when no probe had ground truth: unmeasurable, which is not zero. */
+  recall_at_k: number | null;
+  mrr: number | null;
+  mean_hits: number;
+  scored_queries: number;
+};
+
+export type BenchmarkRun = {
+  run_id: string;
+  started_at: string;
+  finished_at: string;
+  index: string;
+  mode: RetrievalMode;
+  k: number;
+  num_candidates: number;
+  probe_source: string;
+  repeats: number;
+  warmup: number;
+  embedding_model: string;
+  wall_seconds: number;
+  summary: BenchmarkSummary;
+  cost: CostReport;
+  probes: BenchmarkProbe[];
+  ground_truth: string;
+};
+
+export type BenchmarkRunRequest = {
+  probe_source: ProbeSource;
+  probe_count: number;
+  queries?: string[] | null;
+  modes: RetrievalMode[];
+  k: number;
+  num_candidates: number;
+  repeats: number;
+  warmup: number;
+  include_probes: boolean;
+};
+
+export type IndexStorage = {
+  index: string;
+  documents: number;
+  deleted: number;
+  size_bytes: number;
+  bytes_per_document: number;
+};
+
+export type TrafficStats = {
+  queries: number;
+  mean_latency_ms: number | null;
+  p95_latency_ms: number | null;
+  mean_took_ms: number | null;
+  mean_embed_ms: number | null;
+  priced_total_usd: number;
+  priced_per_query_usd: number | null;
+  embed_tokens: number;
+  first_ts: string | null;
+  last_ts: string | null;
+};
+
+export type CostStorageReport = {
+  storage: IndexStorage;
+  traffic: TrafficStats;
+  benchmark_traffic: TrafficStats;
+  log_size_bytes: number;
+  embedding: {
+    model: string;
+    dims: number;
+    loaded: boolean;
+    load_ms: number | null;
+    cached_queries: number;
+  };
+  cluster: { cluster: string; version: string; url: string };
+};
+
+export type RecentQuery = {
+  ts: string;
+  query: string;
+  mode: string;
+  k: number;
+  hit_count: number;
+  latency_ms: number;
+  es_took_ms: number | null;
+  embed_ms: number | null;
+  cost_usd: number | null;
+  error: string | null;
 };

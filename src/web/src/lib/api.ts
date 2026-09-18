@@ -1,10 +1,15 @@
 import type {
+  BenchmarkRun,
+  BenchmarkRunRequest,
+  CostStorageReport,
   DocumentsResponse,
   Health,
   IngestAccepted,
   JobStatus,
   ParametersResponse,
   Product,
+  RecentQuery,
+  RetrievalMode,
   Role,
   SearchResponse,
   Settings,
@@ -57,9 +62,11 @@ async function request<T>(
 export const api = {
   health: () => request<Health>("/health", { role: "customer" }),
 
-  /** K is decided server-side from settings, so the caller only sends a query. */
-  search: (role: Role, query: string, signal?: AbortSignal) =>
-    request<SearchResponse>("/search", { role, method: "POST", body: { query }, signal }),
+  /** K is decided server-side from settings, so the caller only sends a query.
+   *  The first search after an API restart loads the embedding model and can
+   *  take half a minute; callers should not impose a short timeout. */
+  search: (role: Role, query: string, mode: RetrievalMode = "hybrid", signal?: AbortSignal) =>
+    request<SearchResponse>("/search", { role, method: "POST", body: { query, mode }, signal }),
 
   documents: (role: Role) => request<DocumentsResponse>("/documents", { role }),
 
@@ -74,4 +81,26 @@ export const api = {
 
   updateSettings: (role: Role, k: number) =>
     request<Settings>("/settings", { role, method: "PUT", body: { k } }),
+
+  // --- benchmarks, admin only ---
+
+  benchmarks: (role: Role, limit = 20) =>
+    request<{ runs: BenchmarkRun[] }>(`/benchmarks?limit=${limit}`, { role }),
+
+  benchmarkRun: (role: Role, runId: string) =>
+    request<BenchmarkRun>(`/benchmarks/${runId}`, { role }),
+
+  /** Issues real searches against the live index; a large run takes minutes. */
+  runBenchmark: (role: Role, body: Partial<BenchmarkRunRequest>, signal?: AbortSignal) =>
+    request<{ runs: BenchmarkRun[] }>("/benchmarks/run", {
+      role,
+      method: "POST",
+      body,
+      signal,
+    }),
+
+  costs: (role: Role) => request<CostStorageReport>("/benchmarks/costs", { role }),
+
+  recentQueries: (role: Role, limit = 20) =>
+    request<RecentQuery[]>(`/benchmarks/queries?limit=${limit}`, { role }),
 };

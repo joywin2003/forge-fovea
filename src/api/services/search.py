@@ -1,96 +1,137 @@
-"""Search — DUMMY.
+"""Search — real hybrid retrieval against Elasticsearch.
 
-Scores by term overlap against title and description, weighted toward the
-title, and returns the top K. Not random: "shoes for running joggers" really
-does surface running shoes, which is what makes the scaffold demoable.
+The path, end to end: embed the query with the index's own encoder, ask
+Elasticsearch for BM25 over ``text`` and kNN over ``embedding`` fused by RRF,
+reshape the hits into the API contract, and record what the query cost in the
+SQLite query log.
 
-Real hybrid retrieval replaces `_score_corpus` and nothing above it changes.
+Every measured query is logged, live searches included, because the admin
+benchmark surface reports cost-per-query and p95 latency over *real traffic* and
+not only over benchmark probes. The log write is deliberately last and
+deliberately non-fatal: a failure to record a query is not a reason to fail the
+search the user asked for.
 """
 
-import re
 import time
 
+import db
 import store
-from models import SearchResponse, SearchResult
-
-# Dropped before scoring so a conversational query is not diluted by filler.
-STOPWORDS = {
-    "a", "an", "and", "are", "as", "at", "be", "best", "but", "by", "can",
-    "could", "do", "find", "for", "from", "get", "give", "good", "has", "have",
-    "i", "in", "is", "it", "looking", "me", "my", "need", "of", "on", "or",
-    "please", "recommend", "show", "some", "something", "that", "the", "to",
-    "want", "what", "which", "with", "would", "you", "your",
-}
-
-TITLE_WEIGHT = 2.0
-DESCRIPTION_WEIGHT = 0.9
+from models import RetrievalDetail, SearchResponse, SearchResult
+from services import elastic
+from services.embedding import EmbeddingError, embed_query, estimate_tokens
 
 
-def _tokens(text: str) -> set[str]:
-    """Lowercase word tokens, crudely singularised so `shoes` matches `shoe`."""
-    words = re.findall(r"[a-z0-9]+", text.lower())
-    return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in words}
+def _parameter(name: str, fallback):
+    """Read a tuned parameter, falling back if the optimizer has not set it.
+
+    `store.parameters` is whatever the backend last settled on, so it is a plain
+    dict that may or may not carry a given knob.
+    """
+    value = store.parameters.get(name, fallback)
+    return value if isinstance(value, (int, float)) else fallback
 
 
-def _score_corpus(query: str, k: int) -> list[SearchResult]:
-    # TODO(logic): replace with the real hybrid Elasticsearch query — BM25 over
-    # title/description plus kNN over the embedding, fused by RRF. Keep the
-    # return shape and the caller needs no change.
-    terms = _tokens(query) - STOPWORDS
-    if not terms:
-        return []
+def _results(hits: list[dict]) -> list[SearchResult]:
+    """Elasticsearch hits into the response contract.
 
-    ceiling = TITLE_WEIGHT * len(terms)
-    scored: list[SearchResult] = []
-
-    for product in store.products:
-        title_terms = _tokens(product.title)
-        body_terms = _tokens(product.description)
-
-        raw = 0.0
-        for term in terms:
-            if term in title_terms:
-                raw += TITLE_WEIGHT
-            elif term in body_terms:
-                raw += DESCRIPTION_WEIGHT
-
-        if raw <= 0:
-            continue
-
-        scored.append(
+    `product_id` falls back to `_id` because the benchmark tooling indexed the
+    ASIN as the document id as well as a field, and a hit missing the field is
+    still identifiable.
+    """
+    results = []
+    for hit in hits:
+        source = hit.get("_source", {})
+        title, description = elastic.split_text(str(source.get(elastic.TEXT_FIELD, "")))
+        results.append(
             SearchResult(
-                product_id=product.product_id,
-                title=product.title,
-                description=product.description,
-                score=round(min(raw / ceiling, 1.0), 3),
+                product_id=str(source.get("product_id") or hit.get("_id") or ""),
+                title=title,
+                description=description,
+                score=round(float(hit.get("_score") or 0.0), 6),
             )
         )
-
-    scored.sort(key=lambda r: r.score, reverse=True)
-    return scored[:k]
+    return results
 
 
-def _answer_line(query: str, hits: int) -> str:
-    """One restrained sentence, templated from the query and the hit count.
-    Nothing is generated — there is no model in this path."""
+def _answer_line(query: str, hits: int, mode: str, documents: int) -> str:
+    """One templated sentence. Nothing is generated — there is no language model
+    in this path, and saying so is better than implying one."""
     if hits == 0:
-        return f'Nothing in the index matches "{query}" yet.'
+        return f'Nothing in the index matches "{query}".'
+    how = {
+        "hybrid": "BM25 and vector search, fused by RRF",
+        "knn": "vector search",
+        "bm25": "BM25",
+    }.get(mode, mode)
     return (
-        f'{hits} of {len(store.products)} indexed products match "{query}", '
-        "closest first."
+        f'Top {hits} of {documents:,} products for "{query}", by {how}, closest first.'
     )
 
 
-def run_search(query: str) -> SearchResponse:
+def run_search(query: str, mode: str = "hybrid", index: str | None = None) -> SearchResponse:
+    """Answer one query and record what it cost."""
     k = store.settings.k
+    index = index or elastic.default_index()
+    num_candidates = int(_parameter("knn_num_candidates", 200))
+    rank_constant = int(_parameter("rrf_rank_constant", 60))
+
     started = time.perf_counter()
-    results = _score_corpus(query, k)
-    took_ms = max(1, round((time.perf_counter() - started) * 1000))
+    vector: list[float] | None = None
+    embed_ms = 0.0
+    cached = False
+    tokens = estimate_tokens(query)
+
+    if mode != "bm25":
+        # A model failure here is fatal to the request: BM25-only results
+        # silently substituted for hybrid ones would misreport what was measured.
+        vector, embed_ms, cached = embed_query(query)
+
+    body = elastic.body_for(mode, query, vector, k, num_candidates, rank_constant)
+    hits, took, _ = elastic.timed_search(index, body)
+    latency_ms = round((time.perf_counter() - started) * 1000, 2)
+
+    results = _results(hits)
+    # Priced, not spent: inference is local and free. This is what the same
+    # tokens would cost at the hosted rate, which is the comparable number.
+    cost_usd = round(tokens / 1000 * store.USD_PER_1K_TOKENS, 10)
+
+    try:
+        db.log_query(
+            kind="search",
+            query=query,
+            index_name=index,
+            mode=mode,
+            k=k,
+            num_candidates=num_candidates,
+            hit_count=len(results),
+            latency_ms=latency_ms,
+            embed_ms=embed_ms,
+            es_took_ms=float(took),
+            embed_tokens=tokens,
+            cost_usd=cost_usd,
+            top_product_ids=[result.product_id for result in results],
+        )
+    except Exception as error:  # noqa: BLE001 - logging must not fail a search
+        print(f"[search] could not log query: {error}", flush=True)
 
     return SearchResponse(
         query=query,
-        answer=_answer_line(query, len(results)),
+        answer=_answer_line(query, len(results), mode, store.indexed_documents()),
         results=results,
-        took_ms=took_ms,
+        took_ms=int(latency_ms),
         k=k,
+        retrieval=RetrievalDetail(
+            mode=mode,
+            index=index,
+            num_candidates=num_candidates,
+            es_took_ms=float(took),
+            embed_ms=embed_ms,
+            embed_tokens=tokens,
+            cost_usd=cost_usd,
+            cached_vector=cached,
+            embedding_model=store.EMBEDDING_MODEL,
+        ),
     )
+
+
+__all__ = ["EmbeddingError", "run_search"]

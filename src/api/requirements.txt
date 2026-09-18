@@ -1,3 +1,22 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 pydantic>=2
+# Loads the repo-root .env, so the optimizer's ELASTICSEARCH_* variables work
+# the way .env.example says they do.
+python-dotenv>=1.0
+
+# Optimizer (src/api/optimizer). The regression layer over the kNN parameter
+# space; the Elasticsearch client underneath it is urllib, so there is no client
+# library here.
+scikit-learn>=1.5
+numpy>=2.0
+scipy>=1.15
+pandas>=2.0
+
+# Optimizer, generated probe queries only (POST /optimizer/queries/generate).
+# torch and sentence-transformers are a multi-GB install, and every other route
+# runs without them, so they are commented out rather than imposed on anyone
+# setting up the demo. Uncomment to embed generated queries locally.
+boto3>=1.35
+# torch>=2.4
+# sentence-transformers>=3.0

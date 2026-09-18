@@ -1,5 +1,6 @@
 import Reveal from "./Reveal";
 import ResultCard from "./ResultCard";
+import { formatUsd } from "@/lib/format";
 import type { SearchResponse } from "@/lib/types";
 
 export function UserTurn({ text }: { text: string }) {
@@ -11,12 +12,23 @@ export function UserTurn({ text }: { text: string }) {
 }
 
 export function AssistantTurn({ response }: { response: SearchResponse }) {
+  const detail = response.retrieval;
   return (
     <Reveal>
       <div className="border-l border-line pl-4">
         <p className="text-sm leading-relaxed text-muted-foreground">{response.answer}</p>
+        {/* The mode is read off the response rather than hardcoded: it is a
+            request parameter, and labelling a bm25 run "hybrid" would misreport
+            what produced these results. */}
         <p className="meta mt-2">
-          hybrid · {response.took_ms}ms · k={response.k}
+          {detail?.mode ?? "hybrid"} · {response.took_ms}ms · k={response.k}
+          {detail && (
+            <>
+              {" "}
+              · es {detail.es_took_ms}ms · embed {Math.round(detail.embed_ms)}ms
+              {detail.cached_vector && " (cached)"} · {formatUsd(detail.cost_usd)}/query
+            </>
+          )}
         </p>
 
         {response.results.length > 0 && (

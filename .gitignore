@@ -11,6 +11,9 @@ id_rsa.pub
 credentials.json
 secrets.json
 
+*.db-shm
+*.db-wal
+
 .DS_Store
 node_modules/
 __pycache__/
