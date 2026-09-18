@@ -73,7 +73,7 @@ We benchmarked **FOVEA against the existing non-optimized Elasticsearch setup** 
 
 ## Demo
 
-- Live URL or recording:
+- Recordings: https://www.youtube.com/watch?v=uHn8TPGddrY
 - How to run locally:
 - Sample queries or prompts:
 
