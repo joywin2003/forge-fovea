@@ -76,6 +76,7 @@ We benchmarked **FOVEA against the existing non-optimized Elasticsearch setup** 
 - Recordings: https://www.youtube.com/watch?v=uHn8TPGddrY
 - How to run locally: check /RUNNING.md 
 - Sample queries or prompts: "What is the best runner shoes for summer season"
+- PPT: https://canva.link/gn9w4hp4ub5jkwo
 
 ## What we used
 
