@@ -1,0 +1,119 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Neutral greyscale. No colour cast anywhere, and the accent is simply
+       white, so nothing on the page reads as tinted.
+       Contrast on --background: foreground 17.9:1 · muted 10.4:1 · faint 6.6:1 */
+    --background: 0 0% 7%;
+    --foreground: 0 0% 98%;
+
+    /* Cards sit above the page rather than flush with it. */
+    --card: 0 0% 11%;
+    --card-foreground: 0 0% 98%;
+
+    --muted: 0 0% 14%;
+    --muted-foreground: 0 0% 75%;
+    --faint: 0 0% 60%;
+
+    --line: 0 0% 18%;
+    --line-strong: 0 0% 26%;
+
+    --accent: 0 0% 98%;
+    --accent-foreground: 0 0% 8%;
+
+    --border: 0 0% 18%;
+    --input: 0 0% 18%;
+    --ring: 0 0% 98%;
+
+    --radius: 0.625rem;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "kern", "liga", "calt";
+  }
+
+  /* Very fine grain so the flat black has some surface. Delete to remove. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.02;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* The nav collapses to a floating bottom pill under md. Room for it is
+     reserved per page rather than on the body, because the chat column is a
+     fixed-height scroll region and body padding would push its composer out of
+     the viewport. */
+
+  ::selection {
+    background: hsl(0 0% 98%);
+    color: hsl(0 0% 8%);
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--accent));
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  /* Small uppercase monospace metadata: dates, labels, eyebrows. */
+  .meta {
+    @apply font-mono text-[11px] uppercase tracking-[0.14em] text-faint;
+  }
+
+  /* Elevated content surface. */
+  .card-surface {
+    @apply rounded-lg border border-white/10 bg-card/80;
+  }
+
+  /* Hoverable surface: sits more transparent than .card-surface so the grain
+     reads through it, and answers the pointer with its border. */
+  .card-lift {
+    @apply rounded-lg border border-white/10 bg-card/60 backdrop-blur-md transition-colors duration-200;
+  }
+  .card-lift:hover {
+    @apply border-white/20;
+  }
+
+  /* Text links that underline from the baseline on hover. */
+  .link {
+    @apply relative text-foreground transition-colors duration-200;
+  }
+  .link::after {
+    content: "";
+    @apply absolute -bottom-0.5 left-0 h-px w-full origin-right scale-x-0 bg-foreground transition-transform duration-200;
+  }
+  .link:hover::after {
+    @apply origin-left scale-x-100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
