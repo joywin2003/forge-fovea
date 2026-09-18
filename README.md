@@ -25,12 +25,11 @@ npm install
 npm run dev                                # http://localhost:3000
 ```
 
-`NEXT_PUBLIC_API_URL` falls back to `http://localhost:8000`, so neither process
-needs configuration to run the demo.
-
-Every endpoint is the real route with the real response shape, returning dummy
-data; the seams where retrieval logic drops in are marked `# TODO(logic):` and
-live in `src/api/services/`. See `docs/PLAN.md`.
+**See [SETUP.md](SETUP.md) for the full guide.** The short version of what the
+above leaves out: live search also needs `torch` and `sentence-transformers`,
+which are commented out of `requirements.txt`; hybrid retrieval needs a
+non-basic Elasticsearch licence; and the web app reads its API base from
+`src/web/.env.local`, not the repo-root `.env`.
 
 Roles are mocked with an `X-Role` header. The switcher at the bottom of the nav
 sets it: `customer` can search, `admin` can also ingest and see benchmarks.
